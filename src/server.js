@@ -86,79 +86,50 @@ app.post('/query', async (req, res) => {
     });
 
     console.log(result.text);
-    console.log(JSON.stringify(result.steps[0], null, 2));
+    //console.log(JSON.stringify(result.steps[0], null, 2));
 
     // Extract sources from tool results
     const sources = [];
 
     if (result.steps) {
       for (const step of result.steps) {
-        if (step.toolCalls) {
-          for (const toolCall of step.toolCalls) {
-            if (toolCall.toolName === 'search_readwise_highlights') {
-              const toolResult = step.toolResults?.find(
-                (tr) => tr.toolCallId === toolCall.toolCallId
-              );
+        if (step.toolResults) {
+          console.log('toolResults:', JSON.stringify(step.toolResults, null, 2));
+          for (const toolResult of step.toolResults) {
+            if (toolResult.toolName === 'search_readwise_highlights') {
+              try {
+                // Extract the JSON string from the MCP result
+                let jsonString = null;
 
-              if (toolResult) {
-                try {
-                  const resultObj = toolResult;
-                  let jsonContent;
-
-                  // Handle MCP result format
-                  if (resultObj.output?.type === 'json' && resultObj.output.value?.content) {
-                    const contentArray = resultObj.output.value.content;
-                    const textContent = contentArray.find((c) => c.type === 'text');
-                    if (textContent?.text) {
-                      jsonContent = textContent.text;
-                    }
-                  } else if (resultObj.result !== undefined) {
-                    const innerResult = resultObj.result;
-                    if (typeof innerResult === 'object' && innerResult !== null) {
-                      if (innerResult.output?.type === 'json' && innerResult.output.value?.content) {
-                        const contentArray = innerResult.output.value.content;
-                        const textContent = contentArray.find((c) => c.type === 'text');
-                        if (textContent?.text) {
-                          jsonContent = textContent.text;
-                        }
-                      } else if (innerResult.content) {
-                        const contentArray = innerResult.content;
-                        const textContent = contentArray.find((c) => c.type === 'text');
-                        if (textContent?.text) {
-                          jsonContent = textContent.text;
-                        }
-                      }
-                    } else if (typeof innerResult === 'string') {
-                      jsonContent = innerResult;
-                    }
-                  } else if (resultObj.content) {
-                    const contentArray = resultObj.content;
-                    const textContent = contentArray.find((c) => c.type === 'text');
-                    if (textContent?.text) {
-                      jsonContent = textContent.text;
-                    }
+                // MCP result format: toolResult.output.content[].text
+                const content = toolResult.output?.content;
+                if (Array.isArray(content)) {
+                  const textContent = content.find((c) => c.type === 'text');
+                  if (textContent?.text) {
+                    jsonString = textContent.text;
                   }
-
-                  if (jsonContent) {
-                    const highlights = JSON.parse(jsonContent);
-
-                    for (const item of highlights) {
-                      const attrs = item.attributes || {};
-                      sources.push({
-                        id: item.id,
-                        score: item.score,
-                        title: attrs.document_title || '',
-                        author: attrs.document_author || '',
-                        category: attrs.document_category || '',
-                        text: attrs.highlight_plaintext || '',
-                        note: attrs.highlight_note || '',
-                        tags: attrs.highlight_tags || [],
-                      });
-                    }
-                  }
-                } catch (parseError) {
-                  console.error('Failed to parse tool result:', parseError);
                 }
+
+                if (jsonString) {
+                  const highlights = JSON.parse(jsonString);
+
+                  for (const item of highlights) {
+                    const attrs = item.attributes || {};
+                    sources.push({
+                      id: item.id,
+                      score: item.score,
+                      title: attrs.document_title || '',
+                      author: attrs.document_author || '',
+                      category: attrs.document_category || '',
+                      text: attrs.highlight_plaintext || '',
+                      note: attrs.highlight_note || '',
+                      tags: attrs.highlight_tags || [],
+                      documentTags: attrs.document_tags || [],
+                    });
+                  }
+                }
+              } catch (parseError) {
+                console.error('Failed to parse tool result:', parseError);
               }
             }
           }
